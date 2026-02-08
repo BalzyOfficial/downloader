@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Purple Media Downloader</title>
+
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#6a00ff">
+
+<style>
+body{
+    font-family:system-ui;
+    background:linear-gradient(180deg,#12001f,#090012);
+    color:#fff;
+    text-align:center;
+    padding:15px;
+}
+.container{max-width:520px;margin:auto}
+input,select,button{
+    width:100%;
+    padding:12px;
+    margin:6px 0;
+    border-radius:10px;
+    border:none;
+    font-size:15px;
+}
+input,select{
+    background:#1b0033;
+    color:#fff;
+}
+button{
+    background:#7a00ff;
+    color:#fff;
+    font-weight:bold;
+}
+button:hover{opacity:.85}
+.loading{display:none;margin:10px}
+.result,.history{
+    background:#160028;
+    padding:15px;
+    border-radius:12px;
+    margin-top:12px;
+}
+video,img{
+    max-width:100%;
+    border-radius:10px;
+    margin-top:10px;
+}
+a.download{
+    display:block;
+    margin-top:8px;
+    background:#9b4dff;
+    color:#000;
+    padding:10px;
+    border-radius:8px;
+    text-decoration:none;
+    font-weight:bold;
+}
+.history-item{
+    font-size:13px;
+    opacity:.85;
+    margin-top:6px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+<h2>💜 Purple Downloader</h2>
+
+<select id="type">
+    <option value="auto">Auto Detect</option>
+    <option value="instagram">Instagram</option>
+    <option value="tiktok">TikTok</option>
+    <option value="mediafire">MediaFire</option>
+</select>
+
+<input id="url" placeholder="Tempel link di sini">
+
+<select id="quality">
+    <option value="hd">HD</option>
+    <option value="sd">SD</option>
+    <option value="low">LOW</option>
+</select>
+
+<button onclick="start()">Download</button>
+
+<div class="loading" id="loading">⏳ Processing...</div>
+<div class="result" id="result" style="display:none"></div>
+
+<div class="history">
+<h4>📜 History</h4>
+<div id="history"></div>
+</div>
+</div>
+
+<script>
+/* PWA REGISTER */
+if('serviceWorker' in navigator){
+    navigator.serviceWorker.register('sw.js');
+}
+
+/* ANTI CORS PROXY (GANTI NANTI) */
+const PROXY = url => `https://corsproxy.io/?${encodeURIComponent(url)}`;
+
+function detect(url){
+    if(url.includes('instagram')) return 'instagram';
+    if(url.includes('tiktok')) return 'tiktok';
+    if(url.includes('mediafire')) return 'mediafire';
+    return null;
+}
+
+function saveHistory(text){
+    let h = JSON.parse(localStorage.getItem('history')||'[]');
+    h.unshift({text, time:new Date().toLocaleString()});
+    localStorage.setItem('history',JSON.stringify(h.slice(0,10)));
+    loadHistory();
+}
+
+function loadHistory(){
+    let h = JSON.parse(localStorage.getItem('history')||'[]');
+    document.getElementById('history').innerHTML =
+        h.map(x=>`<div class="history-item">• ${x.text}<br><small>${x.time}</small></div>`).join('');
+}
+loadHistory();
+
+async function start(){
+    let url = document.getElementById('url').value.trim();
+    let type = document.getElementById('type').value;
+    let quality = document.getElementById('quality').value;
+
+    if(!url) return alert("URL kosong");
+
+    if(type==='auto'){
+        type = detect(url);
+        if(!type) return alert("Link tidak dikenali");
+    }
+
+    let api='';
+    if(type==='instagram') api=`https://api-varhad.my.id/download/ig?url=${url}`;
+    if(type==='tiktok') api=`https://api-varhad.my.id/download/tt?url=${url}`;
+    if(type==='mediafire') api=`https://api-varhad.my.id/download/mediafire?url=${url}`;
+
+    document.getElementById('loading').style.display='block';
+    document.getElementById('result').style.display='none';
+
+    try{
+        const res = await fetch(PROXY(api));
+        const json = await res.json();
+        if(!json.status) throw "API Error";
+
+        let box = document.getElementById('result');
+        box.innerHTML = '';
+
+        if(type==='mediafire'){
+            box.innerHTML=`
+            <p>${json.data.filename}</p>
+            <a class="download" href="${json.data.download}" target="_blank">Download</a>`;
+            saveHistory(json.data.filename);
+        }
+
+        if(type==='tiktok'){
+            let vid = json.data.video_hd || json.data.video;
+            if(quality==='sd') vid=json.data.video;
+            box.innerHTML=`
+            <video controls src="${vid}"></video>
+            <a class="download" href="${vid}" target="_blank">Download Video</a>`;
+            saveHistory("TikTok Video");
+        }
+
+        if(type==='instagram'){
+            json.data.forEach((i,n)=>{
+                let url=i.url;
+                box.innerHTML+=`
+                ${i.type==='video'?`<video controls src="${url}"></video>`:`<img src="${url}">`}
+                <a class="download" href="${url}" target="_blank">Download ${n+1}</a>`;
+            });
+            saveHistory("Instagram Media");
+        }
+
+        box.style.display='block';
+    }catch(e){
+        alert("Error: "+e);
+    }finally{
+        document.getElementById('loading').style.display='none';
+    }
+}
+</script>
+
+</body>
+</html>
